@@ -32,11 +32,7 @@ combine-as-imports = true
 python_version = "3.14"
 explicit_package_bases = true
 strict = true
-files = [
-    "custom_components/waveshare_eth_relay/protocol.py",
-    "custom_components/waveshare_eth_relay/guard.py",
-    "custom_components/waveshare_eth_relay/client.py",
-]
+files = ["custom_components/waveshare_eth_relay"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

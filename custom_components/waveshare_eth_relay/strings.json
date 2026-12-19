@@ -1,0 +1,330 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Waveshare ETH Relay",
+        "description": "Connection to the Modbus POE ETH Relay (C). The module must run in TCP server mode (Modbus RTU over TCP). Port 4196 has no authentication.",
+        "data": {
+          "host": "Host / IP address",
+          "port": "Port",
+          "device_name": "Device name"
+        },
+        "data_description": {
+          "host": "Address of the module (TCP server mode).",
+          "port": "TCP port of the module, default 4196.",
+          "device_name": "Name of the device in Home Assistant."
+        }
+      },
+      "reconfigure": {
+        "title": "Change connection",
+        "description": "Change host or port of the module.",
+        "data": {
+          "host": "Host / IP address",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Address of the module (TCP server mode).",
+          "port": "TCP port of the module, default 4196."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Cannot connect to the module.",
+      "invalid_response": "The device answered, but not like a Waveshare ETH relay module."
+    },
+    "abort": {
+      "already_configured": "This module is already configured.",
+      "reconfigure_successful": "The connection was changed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Options",
+        "menu_options": {
+          "general": "General",
+          "channel_select": "Relay channels 1–8",
+          "input_select": "Inputs 1–8",
+          "groups": "Interlock groups 1–4"
+        }
+      },
+      "general": {
+        "title": "General",
+        "data": {
+          "scan_interval": "Polling interval"
+        },
+        "data_description": {
+          "scan_interval": "0.25–10 s. Coils and inputs are read once per interval."
+        }
+      },
+      "channel_select": {
+        "title": "Relay channels",
+        "data": {
+          "channel": "Channel"
+        }
+      },
+      "channel": {
+        "title": "Relay channel {channel}",
+        "description": "Pulse and door opener channels are only ever driven by the module's own timed pulse (flash-on). They can never be switched on permanently.",
+        "data": {
+          "name": "Name",
+          "usage": "Usage",
+          "duration": "Pulse duration",
+          "group": "Interlock group",
+          "trigger_input": "Triggered by input",
+          "trigger_edge": "Trigger edge",
+          "coupling": "Coupling in the module"
+        },
+        "data_description": {
+          "duration": "Pulse and door opener only. 0.1–3276.7 s, rounded to 0.1 s.",
+          "group": "Channels of one group are never on at the same time. A switch in a group must use coupling 'Normal'.",
+          "trigger_input": "Pulse and door opener only. Works only while Home Assistant is running. The input must be enabled.",
+          "coupling": "Switch only, always with the input of the same number. With 'Linkage' the relay is controlled only by the input; no switch entity is created, only the state is shown."
+        }
+      },
+      "confirm_switch": {
+        "title": "Warning: no time limit",
+        "description": "Channel {channel} becomes a switch. This channel has no time limit: once switched on it stays on until it is switched off. Never use a switch channel for an electric door opener.",
+        "data": {
+          "confirm": "I understand that this channel has no time limit"
+        }
+      },
+      "confirm_long_pulse": {
+        "title": "Warning: long door opener pulse",
+        "description": "Channel {channel} will energise the door opener for {duration} s. Many door openers may only be energised briefly. Check the data sheet of the door opener.",
+        "data": {
+          "confirm": "The door opener is rated for this duration"
+        }
+      },
+      "input_select": {
+        "title": "Inputs",
+        "data": {
+          "input": "Input"
+        }
+      },
+      "input": {
+        "title": "Input {input}",
+        "data": {
+          "enabled": "Active",
+          "name": "Name",
+          "device_type": "Device type",
+          "inverted": "Inverted"
+        }
+      },
+      "groups": {
+        "title": "Interlock groups",
+        "description": "Pause after a pulse before the next channel of the same group may switch on.",
+        "data": {
+          "pause_1": "Group 1: pause after pulse",
+          "pause_2": "Group 2: pause after pulse",
+          "pause_3": "Group 3: pause after pulse",
+          "pause_4": "Group 4: pause after pulse"
+        }
+      }
+    },
+    "error": {
+      "invalid_group": "Invalid interlock group.",
+      "invalid_duration": "Duration must be between 0.1 and 3276.7 s.",
+      "coupling_only_switch": "Coupling in the module is only possible for switch channels.",
+      "invalid_input": "Invalid input.",
+      "trigger_input_disabled": "This input is disabled. Enable it under 'Inputs' first.",
+      "trigger_only_pulse": "Triggering by an input is only possible for pulse and door opener channels.",
+      "group_requires_normal_mode": "A switch in an interlock group must use coupling 'Normal'; otherwise the module switches it without the interlock.",
+      "input_used_as_trigger": "This input triggers a relay channel and cannot be disabled.",
+      "confirm_required": "Please confirm."
+    }
+  },
+  "selector": {
+    "usage": {
+      "options": {
+        "disabled": "Disabled",
+        "pulse": "Pulse",
+        "door_opener": "Door opener",
+        "switch": "Switch (no time limit)"
+      }
+    },
+    "coupling": {
+      "options": {
+        "normal": "Normal (no coupling)",
+        "linkage": "Linkage (relay follows input, no switch entity)",
+        "toggle": "Toggle (input toggles relay)",
+        "edge": "Edge (every edge toggles relay)"
+      }
+    },
+    "group": {
+      "options": {
+        "0": "None",
+        "1": "Group 1",
+        "2": "Group 2",
+        "3": "Group 3",
+        "4": "Group 4"
+      }
+    },
+    "trigger_input": {
+      "options": {
+        "0": "None",
+        "1": "Input 1",
+        "2": "Input 2",
+        "3": "Input 3",
+        "4": "Input 4",
+        "5": "Input 5",
+        "6": "Input 6",
+        "7": "Input 7",
+        "8": "Input 8"
+      }
+    },
+    "trigger_edge": {
+      "options": {
+        "rising": "Rising edge (becomes active)",
+        "falling": "Falling edge (becomes inactive)"
+      }
+    },
+    "device_type": {
+      "options": {
+        "none": "None",
+        "door": "Door",
+        "window": "Window",
+        "opening": "Opening",
+        "motion": "Motion",
+        "button": "Push button"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "relay_state": {
+        "name": "{name} state"
+      },
+      "input": {
+        "name": "Input"
+      },
+      "connection": {
+        "name": "Connection"
+      }
+    },
+    "button": {
+      "pulse": {
+        "name": "Pulse"
+      }
+    },
+    "lock": {
+      "door_opener": {
+        "name": "Door opener"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Relay"
+      }
+    },
+    "event": {
+      "input_event": {
+        "name": "Input",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "pressed": "Pressed / active",
+              "released": "Released / inactive"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "firmware": {
+        "name": "Firmware"
+      },
+      "control_mode": {
+        "name": "{name} control mode",
+        "state": {
+          "normal": "Normal",
+          "linkage": "Linkage",
+          "toggle": "Toggle",
+          "edge": "Edge"
+        }
+      },
+      "communication_errors": {
+        "name": "Communication errors",
+        "state_attributes": {
+          "last_error": {
+            "name": "Last error"
+          },
+          "last_error_time": {
+            "name": "Time of last error"
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "command_not_allowed": {
+      "message": "Command not allowed for channel {channel}."
+    },
+    "safety_violation": {
+      "message": "Safety filter blocked a command for channel {channel} ({name}). Nothing was sent. This is a bug, please report it: {error}"
+    },
+    "pulse_failed": {
+      "message": "Pulse on channel {channel} ({name}) failed: {error}"
+    },
+    "switch_failed": {
+      "message": "Switching channel {channel} ({name}) failed: {error}"
+    },
+    "lock_busy": {
+      "message": "Channel or interlock group busy (channel {channel}, {name})."
+    },
+    "lock_not_supported": {
+      "message": "Not supported: a door opener can only be opened (pulse)."
+    },
+    "ha_too_old": {
+      "message": "Home Assistant {minimum} or newer is required (running {current})."
+    },
+    "invalid_options": {
+      "message": "The options are invalid ({error}). Please check them in the options dialog."
+    },
+    "cannot_connect": {
+      "message": "Cannot connect to the module: {error}"
+    },
+    "startup_safety_failed": {
+      "message": "Start-up safety check failed, entities stay unavailable: {error}"
+    }
+  },
+  "issues": {
+    "watchdog": {
+      "title": "Channel {channel} ({name}) was on without a pulse",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Channel {channel} ({name}) was switched off by the watchdog",
+            "description": "The relay was on for {on_duration} s without a running pulse of this integration, or longer than allowed. It was switched off immediately. Possible causes: another device on the network sent a command to port 4196, or a coupling mode was set in the module. Confirm to dismiss."
+          }
+        }
+      }
+    },
+    "mode_drift": {
+      "title": "Control mode of channel {channel} ({name}) was changed",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Control mode of channel {channel} ({name}) was corrected",
+            "description": "The module reported control mode {found}; configured is {expected}. It was set back. Possible causes: another client or a module reset. Confirm to dismiss."
+          }
+        }
+      }
+    },
+    "disabled_channel": {
+      "title": "Disabled channel {channel} is not idle",
+      "description": "Channel {channel} is disabled in the options, but the module reports: relay on = {on}, control mode = {mode}. Disabled channels are not touched by this integration. Check whether another system uses this channel, or configure it."
+    },
+    "group_conflict": {
+      "title": "Several switches of interlock group {group} were on",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Interlock group {group} conflict",
+            "description": "Channels {channels} of interlock group {group} were on at the same time. All of them were switched off. Confirm to dismiss."
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,330 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Waveshare ETH Relay",
+        "description": "Verbindung zum Modbus POE ETH Relay (C). Das Modul muss als TCP Server laufen (Modbus RTU über TCP). Port 4196 hat keine Authentifizierung.",
+        "data": {
+          "host": "Host / IP-Adresse",
+          "port": "Port",
+          "device_name": "Gerätename"
+        },
+        "data_description": {
+          "host": "Adresse des Moduls (Betriebsart TCP Server).",
+          "port": "TCP-Port des Moduls, Standard 4196.",
+          "device_name": "Name des Geräts in Home Assistant."
+        }
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "description": "Host oder Port des Moduls ändern.",
+        "data": {
+          "host": "Host / IP-Adresse",
+          "port": "Port"
+        },
+        "data_description": {
+          "host": "Adresse des Moduls (Betriebsart TCP Server).",
+          "port": "TCP-Port des Moduls, Standard 4196."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Keine Verbindung zum Modul.",
+      "invalid_response": "Das Gerät antwortet, aber nicht wie ein Waveshare-ETH-Relaismodul."
+    },
+    "abort": {
+      "already_configured": "Dieses Modul ist bereits eingerichtet.",
+      "reconfigure_successful": "Die Verbindung wurde geändert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Optionen",
+        "menu_options": {
+          "general": "Allgemein",
+          "channel_select": "Relaiskanäle 1–8",
+          "input_select": "Eingänge 1–8",
+          "groups": "Sperrgruppen 1–4"
+        }
+      },
+      "general": {
+        "title": "Allgemein",
+        "data": {
+          "scan_interval": "Abfrageintervall"
+        },
+        "data_description": {
+          "scan_interval": "0,25–10 s. Relais und Eingänge werden einmal pro Intervall gelesen."
+        }
+      },
+      "channel_select": {
+        "title": "Relaiskanäle",
+        "data": {
+          "channel": "Kanal"
+        }
+      },
+      "channel": {
+        "title": "Relaiskanal {channel}",
+        "description": "Impuls- und Türöffner-Kanäle werden ausschließlich über den zeitbegrenzten Impuls des Moduls (Flash-on) angesteuert. Sie können nie dauerhaft eingeschaltet werden.",
+        "data": {
+          "name": "Name",
+          "usage": "Nutzungsart",
+          "duration": "Impulsdauer",
+          "group": "Sperrgruppe",
+          "trigger_input": "Auslösung durch Eingang",
+          "trigger_edge": "Auslösende Flanke",
+          "coupling": "Kopplung im Modul"
+        },
+        "data_description": {
+          "duration": "Nur Impuls und Türöffner. 0,1–3276,7 s, gerundet auf 0,1 s.",
+          "group": "Kanäle einer Gruppe sind nie gleichzeitig an. Ein Schalter in einer Gruppe muss die Kopplung „Normal“ haben.",
+          "trigger_input": "Nur Impuls und Türöffner. Funktioniert nur, solange Home Assistant läuft. Der Eingang muss aktiviert sein.",
+          "coupling": "Nur Schalter, immer mit dem Eingang gleicher Nummer. Bei „Kopplung“ wird das Relais nur vom Eingang gesteuert; es wird keine Schalt-Entität angelegt, nur der Zustand angezeigt."
+        }
+      },
+      "confirm_switch": {
+        "title": "Warnung: keine Zeitbegrenzung",
+        "description": "Kanal {channel} wird zum Schalter. Dieser Kanal hat keine Zeitbegrenzung: einmal eingeschaltet bleibt er an, bis er ausgeschaltet wird. Verwende einen Schalter-Kanal nie für einen elektrischen Türöffner.",
+        "data": {
+          "confirm": "Ich habe verstanden, dass dieser Kanal keine Zeitbegrenzung hat"
+        }
+      },
+      "confirm_long_pulse": {
+        "title": "Warnung: langer Türöffner-Impuls",
+        "description": "Kanal {channel} bestromt den Türöffner {duration} s lang. Viele Türöffner dürfen nur kurz bestromt werden. Prüfe das Datenblatt des Türöffners.",
+        "data": {
+          "confirm": "Der Türöffner ist für diese Dauer zugelassen"
+        }
+      },
+      "input_select": {
+        "title": "Eingänge",
+        "data": {
+          "input": "Eingang"
+        }
+      },
+      "input": {
+        "title": "Eingang {input}",
+        "data": {
+          "enabled": "Aktiv",
+          "name": "Name",
+          "device_type": "Gerätetyp",
+          "inverted": "Invertiert"
+        }
+      },
+      "groups": {
+        "title": "Sperrgruppen",
+        "description": "Pause nach einem Impuls, bevor der nächste Kanal derselben Gruppe einschalten darf.",
+        "data": {
+          "pause_1": "Gruppe 1: Pause nach Impuls",
+          "pause_2": "Gruppe 2: Pause nach Impuls",
+          "pause_3": "Gruppe 3: Pause nach Impuls",
+          "pause_4": "Gruppe 4: Pause nach Impuls"
+        }
+      }
+    },
+    "error": {
+      "invalid_group": "Ungültige Sperrgruppe.",
+      "invalid_duration": "Die Dauer muss zwischen 0,1 und 3276,7 s liegen.",
+      "coupling_only_switch": "Kopplung im Modul ist nur für Schalter-Kanäle möglich.",
+      "invalid_input": "Ungültiger Eingang.",
+      "trigger_input_disabled": "Dieser Eingang ist deaktiviert. Aktiviere ihn zuerst unter „Eingänge“.",
+      "trigger_only_pulse": "Auslösung durch einen Eingang ist nur für Impuls- und Türöffner-Kanäle möglich.",
+      "group_requires_normal_mode": "Ein Schalter in einer Sperrgruppe muss die Kopplung „Normal“ haben, sonst schaltet das Modul ihn an der Sperre vorbei.",
+      "input_used_as_trigger": "Dieser Eingang löst einen Relaiskanal aus und kann nicht deaktiviert werden.",
+      "confirm_required": "Bitte bestätigen."
+    }
+  },
+  "selector": {
+    "usage": {
+      "options": {
+        "disabled": "Deaktiviert",
+        "pulse": "Impuls",
+        "door_opener": "Türöffner",
+        "switch": "Schalter (ohne Zeitbegrenzung)"
+      }
+    },
+    "coupling": {
+      "options": {
+        "normal": "Normal (keine Kopplung)",
+        "linkage": "Kopplung (Relais folgt dem Eingang, keine Schalt-Entität)",
+        "toggle": "Umschalten (Eingang schaltet um)",
+        "edge": "Flanke (jede Flanke schaltet um)"
+      }
+    },
+    "group": {
+      "options": {
+        "0": "Keine",
+        "1": "Gruppe 1",
+        "2": "Gruppe 2",
+        "3": "Gruppe 3",
+        "4": "Gruppe 4"
+      }
+    },
+    "trigger_input": {
+      "options": {
+        "0": "Keiner",
+        "1": "Eingang 1",
+        "2": "Eingang 2",
+        "3": "Eingang 3",
+        "4": "Eingang 4",
+        "5": "Eingang 5",
+        "6": "Eingang 6",
+        "7": "Eingang 7",
+        "8": "Eingang 8"
+      }
+    },
+    "trigger_edge": {
+      "options": {
+        "rising": "Steigende Flanke (wird aktiv)",
+        "falling": "Fallende Flanke (wird inaktiv)"
+      }
+    },
+    "device_type": {
+      "options": {
+        "none": "Keiner",
+        "door": "Tür",
+        "window": "Fenster",
+        "opening": "Öffnung",
+        "motion": "Bewegung",
+        "button": "Taster"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "relay_state": {
+        "name": "{name} Zustand"
+      },
+      "input": {
+        "name": "Eingang"
+      },
+      "connection": {
+        "name": "Verbindung"
+      }
+    },
+    "button": {
+      "pulse": {
+        "name": "Impuls"
+      }
+    },
+    "lock": {
+      "door_opener": {
+        "name": "Türöffner"
+      }
+    },
+    "switch": {
+      "relay": {
+        "name": "Relais"
+      }
+    },
+    "event": {
+      "input_event": {
+        "name": "Eingang",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "pressed": "Gedrückt / aktiv",
+              "released": "Losgelassen / inaktiv"
+            }
+          }
+        }
+      }
+    },
+    "sensor": {
+      "firmware": {
+        "name": "Firmware"
+      },
+      "control_mode": {
+        "name": "{name} Steuermodus",
+        "state": {
+          "normal": "Normal",
+          "linkage": "Kopplung",
+          "toggle": "Umschalten",
+          "edge": "Flanke"
+        }
+      },
+      "communication_errors": {
+        "name": "Kommunikationsfehler",
+        "state_attributes": {
+          "last_error": {
+            "name": "Letzter Fehler"
+          },
+          "last_error_time": {
+            "name": "Zeitpunkt des letzten Fehlers"
+          }
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "command_not_allowed": {
+      "message": "Befehl für Kanal {channel} nicht zulässig."
+    },
+    "safety_violation": {
+      "message": "Der Sicherheitsfilter hat einen Befehl für Kanal {channel} ({name}) blockiert. Es wurde nichts gesendet. Das ist ein Fehler, bitte melden: {error}"
+    },
+    "pulse_failed": {
+      "message": "Impuls auf Kanal {channel} ({name}) fehlgeschlagen: {error}"
+    },
+    "switch_failed": {
+      "message": "Schalten von Kanal {channel} ({name}) fehlgeschlagen: {error}"
+    },
+    "lock_busy": {
+      "message": "Kanal oder Sperrgruppe belegt (Kanal {channel}, {name})."
+    },
+    "lock_not_supported": {
+      "message": "Nicht unterstützt: ein Türöffner kann nur geöffnet werden (Impuls)."
+    },
+    "ha_too_old": {
+      "message": "Home Assistant {minimum} oder neuer ist erforderlich (läuft: {current})."
+    },
+    "invalid_options": {
+      "message": "Die Optionen sind ungültig ({error}). Bitte im Optionsdialog prüfen."
+    },
+    "cannot_connect": {
+      "message": "Keine Verbindung zum Modul: {error}"
+    },
+    "startup_safety_failed": {
+      "message": "Start-Sicherung fehlgeschlagen, Entitäten bleiben nicht verfügbar: {error}"
+    }
+  },
+  "issues": {
+    "watchdog": {
+      "title": "Kanal {channel} ({name}) war ohne Impuls an",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Kanal {channel} ({name}) wurde von der Überwachung abgeschaltet",
+            "description": "Das Relais war {on_duration} s an, ohne dass ein Impuls dieser Integration lief, oder länger als erlaubt. Es wurde sofort abgeschaltet. Mögliche Ursachen: ein anderes Gerät im Netz hat einen Befehl an Port 4196 gesendet, oder im Modul wurde eine Kopplung eingestellt. Zum Schließen bestätigen."
+          }
+        }
+      }
+    },
+    "mode_drift": {
+      "title": "Steuermodus von Kanal {channel} ({name}) wurde verändert",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Steuermodus von Kanal {channel} ({name}) wurde korrigiert",
+            "description": "Das Modul meldete Steuermodus {found}, konfiguriert ist {expected}. Er wurde zurückgesetzt. Mögliche Ursachen: ein anderer Client oder ein Neustart des Moduls. Zum Schließen bestätigen."
+          }
+        }
+      }
+    },
+    "disabled_channel": {
+      "title": "Deaktivierter Kanal {channel} ist nicht in Ruhe",
+      "description": "Kanal {channel} ist in den Optionen deaktiviert, aber das Modul meldet: Relais an = {on}, Steuermodus = {mode}. Deaktivierte Kanäle werden von dieser Integration nicht angefasst. Prüfe, ob ein anderes System diesen Kanal nutzt, oder konfiguriere ihn."
+    },
+    "group_conflict": {
+      "title": "Mehrere Schalter der Sperrgruppe {group} waren an",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Konflikt in Sperrgruppe {group}",
+            "description": "Die Kanäle {channels} der Sperrgruppe {group} waren gleichzeitig an. Alle wurden abgeschaltet. Zum Schließen bestätigen."
+          }
+        }
+      }
+    }
+  }
+}

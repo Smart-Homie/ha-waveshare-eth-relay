@@ -1,0 +1,14 @@
+{
+  "domain": "waveshare_eth_relay",
+  "name": "Waveshare ETH Relay",
+  "codeowners": ["@Smart-Homie"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Smart-Homie/ha-waveshare-eth-relay",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/Smart-Homie/ha-waveshare-eth-relay/issues",
+  "loggers": ["custom_components.waveshare_eth_relay"],
+  "requirements": [],
+  "version": "0.1.0"
+}
