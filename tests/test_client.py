@@ -10,7 +10,12 @@ from typing import Any
 import pytest
 
 from custom_components.waveshare_eth_relay import client as client_mod
-from custom_components.waveshare_eth_relay.client import RelayClient, RelayCommunicationError
+from custom_components.waveshare_eth_relay.client import (
+    RelayClient,
+    RelayCommunicationError,
+    RelayConnectionError,
+    RelayResponseError,
+)
 from custom_components.waveshare_eth_relay.guard import ChannelUsage, SafetyViolation
 from custom_components.waveshare_eth_relay.protocol import ControlMode
 
@@ -153,6 +158,7 @@ def test_no_generic_write_api() -> None:
         "close",
         "connected",
         "consecutive_failures",
+        "unexpected_data_count",
         "force_off",
         "guard",
         "host",
@@ -270,4 +276,60 @@ async def test_closed_client_raises(client: RelayClient, sim: SimulatedRelay) ->
     await client.close()
     assert not client.connected
     with pytest.raises(RelayCommunicationError, match="closed"):
+        await client.read_coils()
+
+
+async def test_unsolicited_data_is_detected(
+    client: RelayClient, sim: SimulatedRelay, clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A response forwarded from another client must not be taken as ours."""
+    sim.add_fault("extra", bytes.fromhex("010101015190"))
+    assert await client.read_coils() == [False] * 8
+    await asyncio.sleep(0.05)
+    with pytest.raises(RelayCommunicationError, match="another client"):
+        await client.read_coils()
+    assert client.unexpected_data_count == 1
+    assert not client.connected
+    assert "another client connected" in caplog.text
+    assert len(sim.log) == 1  # the second request was never sent
+    clock.now += 1.0
+    assert await client.read_coils() == [False] * 8
+
+
+async def test_peer_close_detected_before_request(client: RelayClient, sim: SimulatedRelay) -> None:
+    await client.read_coils()
+    await sim.drop_connections()
+    await asyncio.sleep(0.05)
+    with pytest.raises(RelayCommunicationError, match="closed by the module"):
+        await client.read_coils()
+    assert len(sim.log) == 1
+
+
+async def test_connection_reset_detected_before_request(
+    client: RelayClient, sim: SimulatedRelay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await client.read_coils()
+    reader = client._reader
+    assert reader is not None
+
+    async def reset(_n: int = -1) -> bytes:
+        raise ConnectionResetError("reset by peer")
+
+    monkeypatch.setattr(reader, "read", reset)
+    with pytest.raises(RelayCommunicationError, match="connection lost"):
+        await client.read_coils()
+    assert not client.connected
+
+
+async def test_error_classes(client: RelayClient, sim: SimulatedRelay, clock: FakeClock) -> None:
+    sim.add_fault("bad_crc")
+    with pytest.raises(RelayResponseError):
+        await client.read_coils()
+    clock.now += 1.0
+    sim.add_fault("drop")
+    with pytest.raises(RelayConnectionError):
+        await client.read_coils()
+    clock.now += 2.0
+    sim.add_fault("exception", 2)
+    with pytest.raises(RelayResponseError):
         await client.read_coils()

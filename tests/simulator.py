@@ -33,7 +33,8 @@ FIRMWARE = 100  # V1.00
 class Fault:
     """A fault applied to the next matching request."""
 
-    kind: str  # drop | bad_crc | split | exception | disconnect | delay | garbage | wrong_echo
+    # drop | bad_crc | split | exception | disconnect | delay | garbage | wrong_echo | extra
+    kind: str
     arg: Any = None
     function: int | None = None  # only apply to this function code
 
@@ -226,6 +227,9 @@ class SimulatedRelay:
                     logged.tx_time = time.monotonic()
                     return True
         writer.write(response)
+        if fault is not None and fault.kind == "extra":
+            # e.g. another client's response forwarded to this connection
+            writer.write(bytes(fault.arg))
         await writer.drain()
         logged.tx_time = time.monotonic()
         return True

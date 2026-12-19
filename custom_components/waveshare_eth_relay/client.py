@@ -50,6 +50,14 @@ class RelayCommunicationError(Exception):
     """Connection, timeout or protocol failure while talking to the module."""
 
 
+class RelayConnectionError(RelayCommunicationError):
+    """No connection, connection lost or no answer within the timeout."""
+
+
+class RelayResponseError(RelayCommunicationError):
+    """The module answered, but the answer is invalid or an exception."""
+
+
 class RelayClient:
     """Persistent, serialised Modbus RTU-over-TCP client."""
 
@@ -76,6 +84,7 @@ class RelayClient:
         self._failures = 0
         self._next_attempt = 0.0
         self._closed = False
+        self._unexpected_data = 0
 
     @property
     def host(self) -> str:
@@ -96,6 +105,11 @@ class RelayClient:
     def connected(self) -> bool:
         """Return True while a TCP connection is open."""
         return self._writer is not None
+
+    @property
+    def unexpected_data_count(self) -> int:
+        """Return how often unsolicited data was received (foreign client)."""
+        return self._unexpected_data
 
     @property
     def consecutive_failures(self) -> int:
@@ -165,9 +179,10 @@ class RelayClient:
     async def _request(self, request: Request) -> list[bool] | list[int] | None:
         async with self._lock:
             if self._closed:
-                raise RelayCommunicationError("client is closed")
+                raise RelayConnectionError("client is closed")
             reader, writer = await self._ensure_connected()
             frame = request.encode()
+            await self._check_idle_stream(reader)
             try:
                 async with asyncio.timeout(self._timeout):
                     writer.write(frame)
@@ -180,22 +195,54 @@ class RelayClient:
                 return parse_response(request, response)
             except ModbusExceptionResponse as err:
                 # A complete, well-formed frame: the stream is still in sync.
-                raise RelayCommunicationError(str(err)) from err
+                raise RelayResponseError(str(err)) from err
             except TimeoutError as err:
                 await self._fail()
-                raise RelayCommunicationError(
+                raise RelayConnectionError(
                     f"timeout after {self._timeout} s for {frame.hex()}"
                 ) from err
-            except (OSError, asyncio.IncompleteReadError, ProtocolError) as err:
+            except (OSError, asyncio.IncompleteReadError) as err:
                 await self._fail()
-                raise RelayCommunicationError(f"{type(err).__name__}: {err}") from err
+                raise RelayConnectionError(f"{type(err).__name__}: {err}") from err
+            except ProtocolError as err:
+                await self._fail()
+                raise RelayResponseError(f"{type(err).__name__}: {err}") from err
+
+    async def _check_idle_stream(self, reader: asyncio.StreamReader) -> None:
+        """Fail if data or EOF is pending before a request is sent.
+
+        RTU over TCP has no transaction id. The module forwards responses to
+        every open connection (docs/hardware-notes.md), so pending bytes mean
+        another client is talking to the module and the next response could
+        not be attributed reliably (DECISIONS D-007).
+        """
+        try:
+            async with asyncio.timeout(0):
+                pending = await reader.read(256)
+        except TimeoutError:
+            return  # nothing pending: the stream is idle, as expected
+        except OSError as err:
+            await self._fail()
+            raise RelayConnectionError(f"connection lost: {err!r}") from err
+        await self._fail()
+        if not pending:
+            raise RelayConnectionError("connection closed by the module")
+        self._unexpected_data += 1
+        _LOGGER.warning(
+            "Unexpected data %s from %s before request; is another client connected?",
+            pending.hex(),
+            self._host,
+        )
+        raise RelayResponseError(
+            f"unexpected data {pending.hex()} from module (another client connected?)"
+        )
 
     async def _ensure_connected(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         if self._reader is not None and self._writer is not None:
             return self._reader, self._writer
         now = self._clock()
         if now < self._next_attempt:
-            raise RelayCommunicationError(
+            raise RelayConnectionError(
                 f"reconnect to {self._host}:{self._port} in {self._next_attempt - now:.1f} s"
             )
         try:
@@ -203,7 +250,7 @@ class RelayClient:
                 reader, writer = await asyncio.open_connection(self._host, self._port)
         except (OSError, TimeoutError) as err:
             await self._fail()
-            raise RelayCommunicationError(
+            raise RelayConnectionError(
                 f"cannot connect to {self._host}:{self._port}: {err!r}"
             ) from err
         _LOGGER.debug("Connected to %s:%s", self._host, self._port)
