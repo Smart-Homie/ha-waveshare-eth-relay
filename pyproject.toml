@@ -35,6 +35,7 @@ strict = true
 files = [
     "custom_components/waveshare_eth_relay/protocol.py",
     "custom_components/waveshare_eth_relay/guard.py",
+    "custom_components/waveshare_eth_relay/client.py",
 ]
 
 [tool.pytest.ini_options]
