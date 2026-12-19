@@ -1,0 +1,6 @@
+# Test/dev dependencies. Install with:
+#   uv pip install -r requirements_test.txt
+pytest-homeassistant==2026.12.2
+pytest-cov==7.1.0
+ruff==0.17.8
+mypy==2.5.0

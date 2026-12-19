@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          python-version: "3.14"
+          activate-environment: true
+          cache-dependency-glob: requirements_test.txt
+      - name: Install dependencies
+        run: uv pip install -r requirements_test.txt
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format
+        run: ruff format --check .
+      - name: Mypy (strict, core modules)
+        run: mypy
+      - name: Pytest
+        run: pytest --cov --cov-report=term-missing --cov-report=json
+      - name: Coverage thresholds
+        run: python scripts/check_coverage.py coverage.json
