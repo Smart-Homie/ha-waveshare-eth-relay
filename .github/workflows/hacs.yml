@@ -1,0 +1,22 @@
+name: HACS validation
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # brands: the brand assets are submitted to home-assistant/brands
+          # separately. topics: repository topics are set by the owner in the
+          # GitHub settings (see docs/PROGRESS.md); remove once they exist.
+          ignore: brands topics
