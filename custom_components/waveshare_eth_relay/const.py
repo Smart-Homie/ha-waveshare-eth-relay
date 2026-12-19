@@ -19,6 +19,8 @@ FAST_POLL_MAX_S: Final = 30.0
 MODE_CHECK_INTERVAL_S: Final = 30.0
 FAILURES_UNTIL_UNAVAILABLE: Final = 3
 LOCK_TIMEOUT_S: Final = 10.0
+LOCK_MARGIN_S: Final = 0.1
+"""Locks stay held one tick longer than the pulse (DECISIONS D-018)."""
 WATCHDOG_GRACE_S: Final = 1.0
 
 EVENT_WATCHDOG: Final = f"{DOMAIN}_watchdog"

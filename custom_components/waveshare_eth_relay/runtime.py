@@ -10,6 +10,7 @@ from .client import RelayClient
 from .controller import RelayController
 from .coordinator import RelayCoordinator
 from .model import EntryConfig
+from .safety import SafetyMonitor
 
 
 @dataclass(slots=True)
@@ -20,6 +21,7 @@ class RelayRuntime:
     config: EntryConfig
     coordinator: RelayCoordinator
     controller: RelayController
+    safety: SafetyMonitor
     firmware: str
     device_name: str
 

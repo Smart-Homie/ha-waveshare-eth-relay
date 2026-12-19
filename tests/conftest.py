@@ -50,6 +50,7 @@ from custom_components.waveshare_eth_relay.model import (  # noqa: E402
 def build_options(
     channels: dict[int, dict[str, Any]] | None = None,
     inputs: dict[int, dict[str, Any]] | None = None,
+    groups: list[dict[str, Any]] | None = None,
     **general: Any,
 ) -> dict[str, Any]:
     """Options dict; channel/input keys are 1-based numbers."""
@@ -61,6 +62,8 @@ def build_options(
         }
     for number, values in (inputs or {}).items():
         options["inputs"][number - 1] = {**options["inputs"][number - 1], **values}
+    if groups is not None:
+        options["groups"] = groups
     options.update(general)
     return options
 

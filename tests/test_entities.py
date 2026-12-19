@@ -34,7 +34,10 @@ OPTIONS = build_options(
 
 @pytest.fixture
 async def entry(hass: HomeAssistant, sim: SimulatedRelay) -> MockConfigEntry:
-    return await setup_entry(hass, sim, OPTIONS)
+    entry = await setup_entry(hass, sim, OPTIONS)
+    assert sim.modes[3] == 1  # start-up safety applied the linkage mode of channel 4
+    sim.log.clear()
+    return entry
 
 
 async def _tick(hass: HomeAssistant, seconds: float = 1.1) -> None:
@@ -226,8 +229,14 @@ async def test_input_events(
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_control_mode_sensor(hass: HomeAssistant, sim: SimulatedRelay) -> None:
-    sim.modes[1] = 2
-    entry = await setup_entry(hass, sim, OPTIONS)
+    options = build_options(
+        channels={
+            1: {"usage": "door_opener", "name": "Haustür"},
+            2: {"usage": "switch", "name": "Licht", "coupling": 2},
+        }
+    )
+    entry = await setup_entry(hass, sim, options)
+    assert sim.modes[1] == 2
     assert _state(hass, "sensor.relay_licht_control_mode") == "toggle"
     assert _state(hass, "sensor.relay_haustur_control_mode") == "normal"
     await hass.config_entries.async_unload(entry.entry_id)

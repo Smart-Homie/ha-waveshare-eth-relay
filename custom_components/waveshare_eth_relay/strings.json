@@ -321,7 +321,7 @@
         "step": {
           "confirm": {
             "title": "Interlock group {group} conflict",
-            "description": "Channels {channels} of interlock group {group} were on at the same time. All of them were switched off. Confirm to dismiss."
+            "description": "Channels {channels} of interlock group {group} were on at the same time, or one of them was switched on while the group was busy. The integration switched the conflicting channels off. Confirm to dismiss."
           }
         }
       }

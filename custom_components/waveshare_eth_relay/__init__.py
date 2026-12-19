@@ -13,10 +13,13 @@ from .client import RelayClient, RelayCommunicationError
 from .const import CONF_DEVICE_NAME, DOMAIN, MIN_HA_VERSION
 from .controller import RelayController
 from .coordinator import RelayCoordinator
-from .guard import Guard
-from .model import ConfigValidationError, entry_from_options, validate_entry
+from .guard import ChannelUsage, Guard
+from .interlock import Interlock, LockSpec
+from .model import ConfigValidationError, EntryConfig, entry_from_options, validate_entry
 from .protocol import format_firmware
 from .runtime import RelayConfigEntry, RelayRuntime
+from .safety import SafetyMonitor, StartupSafetyError
+from .watchdog import PulseWatchdog
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,18 +64,47 @@ async def async_setup_entry(hass: HomeAssistant, entry: RelayConfigEntry) -> boo
         ) from err
 
     coordinator = RelayCoordinator(hass, entry, client, config)
-    controller = RelayController(hass, client, coordinator, config)
+    interlock = Interlock(_lock_specs(config))
+    watchdog = PulseWatchdog(
+        {c.index: c.pulse_seconds for c in config.channels if c.is_pulse}, config.scan_interval
+    )
+    controller = RelayController(
+        hass, client, coordinator, config, interlock=interlock, watchdog=watchdog
+    )
+    safety = SafetyMonitor(
+        hass,
+        entry.entry_id,
+        client=client,
+        coordinator=coordinator,
+        controller=controller,
+        config=config,
+        watchdog=watchdog,
+        interlock=interlock,
+    )
     entry.runtime_data = RelayRuntime(
         client=client,
         config=config,
         coordinator=coordinator,
         controller=controller,
+        safety=safety,
         firmware=firmware,
         device_name=entry.data.get(CONF_DEVICE_NAME, entry.title),
     )
     entry.async_on_unload(client.close)
     entry.async_on_unload(controller.async_shutdown)
+    entry.async_on_unload(safety.shutdown)
 
+    # SPEC 6.4: secure the module before any entity becomes available.
+    try:
+        await safety.async_startup()
+    except StartupSafetyError as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN,
+            translation_key="startup_safety_failed",
+            translation_placeholders={"error": str(err)},
+        ) from err
+
+    coordinator.add_poll_hook(safety.async_on_poll)
     await coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
@@ -81,3 +113,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: RelayConfigEntry) -> boo
 async def async_unload_entry(hass: HomeAssistant, entry: RelayConfigEntry) -> bool:
     """Unload the entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+def _lock_specs(config: EntryConfig) -> dict[int, LockSpec]:
+    return {
+        c.index: LockSpec(pulse=c.is_pulse, group=c.group, switch=c.usage is ChannelUsage.SWITCH)
+        for c in config.channels
+        if c.active
+    }

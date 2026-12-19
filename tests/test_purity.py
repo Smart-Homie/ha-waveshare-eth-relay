@@ -8,8 +8,15 @@ from pathlib import Path
 import pytest
 
 PACKAGE = Path(__file__).parent.parent / "custom_components" / "waveshare_eth_relay"
-PURE_MODULES = ["protocol.py", "guard.py"]
 FORBIDDEN = {"homeassistant", "socket", "asyncio", "time", "threading", "requests", "aiohttp"}
+# module -> imports allowed in addition (interlock needs asyncio locks and
+# timers; the watchdog uses time.monotonic as its default clock)
+PURE_MODULES = {
+    "protocol.py": set(),
+    "guard.py": set(),
+    "interlock.py": {"asyncio"},
+    "watchdog.py": {"time"},
+}
 
 
 def _imported_roots(path: Path) -> set[str]:
@@ -25,4 +32,13 @@ def _imported_roots(path: Path) -> set[str]:
 
 @pytest.mark.parametrize("module", PURE_MODULES)
 def test_module_is_pure(module: str) -> None:
-    assert not _imported_roots(PACKAGE / module) & FORBIDDEN
+    assert not _imported_roots(PACKAGE / module) & (FORBIDDEN - PURE_MODULES[module])
+
+
+def test_pure_modules_never_import_package_modules_with_io() -> None:
+    """Relative imports in pure modules may only reach other pure modules."""
+    for module in PURE_MODULES:
+        tree = ast.parse((PACKAGE / module).read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.level > 0:
+                assert f"{node.module}.py" in PURE_MODULES, (module, node.module)

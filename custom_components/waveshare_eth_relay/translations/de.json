@@ -321,7 +321,7 @@
         "step": {
           "confirm": {
             "title": "Konflikt in Sperrgruppe {group}",
-            "description": "Die Kanäle {channels} der Sperrgruppe {group} waren gleichzeitig an. Alle wurden abgeschaltet. Zum Schließen bestätigen."
+            "description": "Die Kanäle {channels} der Sperrgruppe {group} waren gleichzeitig an, oder einer wurde eingeschaltet, während die Gruppe belegt war. Die Integration hat die betroffenen Kanäle abgeschaltet. Zum Schließen bestätigen."
           }
         }
       }

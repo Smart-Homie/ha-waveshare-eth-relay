@@ -70,6 +70,10 @@ class SimulatedRelay:
     connections: int = 0
     active_connections: int = 0
     flash_restarts: int = 0
+    stuck: set[int] = field(default_factory=set)
+    """Channels whose coil ignores write commands (echoed, not executed)."""
+    mode_locked: set[int] = field(default_factory=set)
+    """Channels whose control mode ignores FC06 writes."""
     _timers: dict[int, asyncio.TimerHandle] = field(default_factory=dict)
     _server: asyncio.Server | None = None
     _writers: set[asyncio.StreamWriter] = field(default_factory=set)
@@ -263,7 +267,8 @@ class SimulatedRelay:
 
         if function == 0x06:
             if 0x1000 <= address < 0x1000 + NUM and value <= 3:
-                self.modes[address - 0x1000] = value
+                if address - 0x1000 not in self.mode_locked:
+                    self.modes[address - 0x1000] = value
                 return frame
             return exc(0x02)
 
@@ -281,8 +286,8 @@ class SimulatedRelay:
     def _write_coil(self, address: int, value: int) -> bool:
         if address < NUM:
             ch = address
-            if self.modes[ch] == 1:
-                return True  # linkage: command accepted but ignored
+            if self.modes[ch] == 1 or ch in self.stuck:
+                return True  # linkage / stuck: command accepted but ignored
             if value == 0xFF00:
                 self._set_coil(ch, True)
             elif value == 0x0000:
