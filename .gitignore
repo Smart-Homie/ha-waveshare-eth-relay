@@ -20,6 +20,7 @@ venv/
 .coverage.*
 htmlcov/
 coverage.xml
+coverage.json
 
 # Home Assistant test instance artifacts
 config/
