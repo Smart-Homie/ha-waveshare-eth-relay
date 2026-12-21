@@ -6,9 +6,16 @@ from collections.abc import AsyncIterator
 
 import pytest
 
+from custom_components.waveshare_eth_relay import mode_writes
 from custom_components.waveshare_eth_relay.guard import ChannelPolicy, ChannelUsage, Guard
 
 from .simulator import SimulatedRelay
+
+
+@pytest.fixture(autouse=True)
+def no_mode_write_gap(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Do not wait between control mode writes to the simulator."""
+    monkeypatch.setattr(mode_writes, "MIN_GAP_S", 0.0)
 
 
 @pytest.fixture

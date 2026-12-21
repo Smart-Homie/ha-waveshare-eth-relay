@@ -8,6 +8,7 @@ from awesomeversion import AwesomeVersion
 from homeassistant.const import CONF_HOST, CONF_PORT, Platform, __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.util.hass_dict import HassKey
 
 from .client import RelayClient, RelayCommunicationError
 from .const import CONF_DEVICE_NAME, DOMAIN, MIN_HA_VERSION
@@ -15,6 +16,7 @@ from .controller import RelayController
 from .coordinator import RelayCoordinator
 from .guard import ChannelUsage, Guard
 from .interlock import Interlock, LockSpec
+from .mode_writes import ModeWriteBudget
 from .model import ConfigValidationError, EntryConfig, entry_from_options, validate_entry
 from .protocol import format_firmware
 from .runtime import RelayConfigEntry, RelayRuntime
@@ -22,6 +24,9 @@ from .safety import SafetyMonitor, StartupSafetyError
 from .watchdog import PulseWatchdog
 
 _LOGGER = logging.getLogger(__name__)
+
+# host:port -> budget; kept across reloads and setup retries (DECISIONS D-024)
+MODE_BUDGETS: HassKey[dict[str, ModeWriteBudget]] = HassKey(f"{DOMAIN}_mode_budgets")
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -80,6 +85,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: RelayConfigEntry) -> boo
         config=config,
         watchdog=watchdog,
         interlock=interlock,
+        mode_budget=hass.data.setdefault(MODE_BUDGETS, {}).setdefault(
+            f"{client.host}:{client.port}", ModeWriteBudget()
+        ),
     )
     entry.runtime_data = RelayRuntime(
         client=client,

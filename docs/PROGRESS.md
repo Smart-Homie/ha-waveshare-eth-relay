@@ -8,7 +8,7 @@
 | M4 – Config-/Options-Flow + Entitäten | fertig | 1683 | gesamt 98,5 % (protocol, guard, client 100 %) | siehe `git log` |
 | M5 – Sicherheitsfunktionen | fertig | 1747 | interlock 99,5 %, watchdog 100 %, safety 96 %, gesamt 98,4 % | siehe `git log` |
 | M6 – Repository-Gerüst, CI, Doku | fertig | 1747 | unverändert (gesamt 98,5 %) | siehe `git log` |
-| M7 – Hardware-Tests (SPEC §10) | offen | | | |
+| M7 – Hardware-Tests (SPEC §10) | fertig | 1789 (+ 1 End-to-End-Test am Modul) | mode_writes 100 %, gesamt 98,7 % | siehe `git log` |
 
 ## Notizen
 - M1: Der Workflow `tests.yml` (ruff, mypy, pytest, Coverage-Schwellen) kommt schon mit M1, damit jeder Meilenstein in der CI geprüft wird. hassfest und HACS folgen in M6.
@@ -19,3 +19,4 @@
 - M4: HA 2026.12 verwendet `probatio` statt `voluptuous` für Schemas; der Config Flow nutzt `probatio`.
 - M5: Sperren (`interlock.py`) und Watchdog (`watchdog.py`) sind reine Module ohne HA-Abhängigkeit. Ein randomisierter Test (10 Seeds) prüft, dass sich Kanäle einer Gruppe nie überlappen. Start-Sicherung, Watchdog-Reaktion, Modus-Erzwingung, Gruppenkonflikte und Eingangsauslösung stehen in `safety.py` und sind gegen den Simulator getestet (inkl. klemmender Relais und gesperrter Modi). Entscheidungen D-018 bis D-023.
 - M6: Workflows `hassfest.yml`, `hacs.yml`, `tests.yml`; README DE/EN, CHANGELOG, LICENSE (MIT, Copyright Innovo erhalten). hassfest lokal im offiziellen Container geprüft: 0 ungültige Integrationen. **Offen für den Repository-Inhaber:** GitHub-Topics (z. B. `home-assistant`, `hacs`, `hacs-integration`) setzen – das Zugriffstoken der Entwicklungsumgebung darf das nicht (HTTP 403). Bis dahin ignoriert die HACS-Prüfung `topics` (und `brands`).
+- M7: Alle Punkte aus SPEC §10 sind am echten Modul geprüft, dazu ein End-to-End-Test mit dem HA-Kern (`tests/e2e_hardware.py`, nur auf ausdrücklichen Aufruf). Meine FC06-Messreihen haben sehr wahrscheinlich die gespeicherte Konfiguration des Moduls gelöscht; sie wurde über den Bootloader wiederhergestellt. Folge: Schreibschutz für Steuermodi (D-024). Nicht geprüft: Bedienung über die Weboberfläche der Test-Instanz (Zugangstoken fehlt).

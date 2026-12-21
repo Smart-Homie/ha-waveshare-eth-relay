@@ -104,4 +104,56 @@ Die Zeitbasis des Moduls ist genau (Abweichung im Rahmen der Messauflösung). Be
 - Direkt nach einem FC06 ging auch eine **folgende Lese-Anfrage** verloren.
 - Nach insgesamt einigen hundert FC06-Befehlen in schneller Folge (Messreihen oben) **antwortete das Modul gar nicht mehr** auf Modbus-Anfragen: Die TCP-Verbindung wird weiterhin angenommen, aber jede Anfrage (auch FC01/FC03) läuft in den Timeout. Nach über 3 Minuten keine Erholung → PoE-Neustart nötig.
 - Letzter bekannter Zustand vor dem Ausfall: alle Relais aus; Steuermodus Kanal 2 abwechselnd 2/0 (Messreihe), übrige Kanäle 0.
-- **Folge für die Integration:** FC06 nur so selten wie möglich (Start-Sicherung, Korrektur bei Abweichung), nie in schneller Folge, und nach einem fehlgeschlagenen FC06 erst zurücklesen statt sofort erneut zu schreiben. Umsetzung nach dem Neustart, siehe DECISIONS.
+- **Folge für die Integration:** FC06 nur so selten wie möglich (Start-Sicherung, Korrektur bei Abweichung), nie in schneller Folge, und nach einem fehlgeschlagenen FC06 erst zurücklesen statt sofort erneut zu schreiben. Umsetzung: DECISIONS D-024.
+
+### ⚠️ Folgeschaden: Konfiguration des Relais-Steuerchips gelöscht (19.12.2026)
+- Auch nach zwei Stromunterbrechungen (10 s und 60 s) keine Modbus-Antwort. Der Netzwerkteil (Weboberfläche, Firmware CONVERTER V1.523) lief normal; Einstellungen dort unverändert (TCP Server, Protokoll None, 115200 8N1).
+- Nach Umstellen der **Baudrate des Netzwerkteils auf 9600** antwortete der Steuerchip sofort, aber:
+
+| Register | Vor dem Ausfall | Danach |
+|---|---|---|
+| Geräteadresse 0x4000 | 1 | **255 (0xFF)** |
+| 0x2000 (Baudrate) | – | **0xFFFF**, Chip arbeitet mit 9600 Baud |
+| Steuermodi 0x1000–0x1007 | 0 / Testwerte | **0x000F** (ungültig) |
+| Firmware 0x8000 | V1.00 | V1.00 |
+| Relais / Eingänge | aus | aus |
+
+- Deutung: Der Konfigurationsbereich im Flash des Chips ist gelöscht (alles 0xFF). Der Chip startet dann mit 9600 Baud und Adresse 0xFF. Sehr wahrscheinlich Folge der mehreren hundert FC06-Befehle in kurzer Folge (jeder FC06 auf 0x1000+ schreibt offenbar den Flash neu).
+- Wiederherstellungsversuche (mit Freigabe des Nutzers):
+  - Adresse 0x4000 = 1 per FC06 (über Adresse 0x00 und 0xFF) und per FC10: **Ausnahme 02** (Illegal Data Address). Laut Waveshare-Wiki zur Variante (C) ist die Adresse nur lesbar; Adresse und Baudrate sind dort nicht per Befehl einstellbar.
+  - Baudrate 0x2000 = 0x0005 (115200) per FC06: **Ausnahme 02**.
+  - Steuermodi aller 8 Kanäle per einem FC10 auf 0: **erfolgreich**, zurückgelesen 0.
+- Antwortzeiten bei 9600 Baud: ≈ 25 ms (Lesen), ≈ 39 ms (8 Register).
+- **FC10 direkt an Adresse 255** (Adresse = 1, Baudrate = 115200): ebenfalls Ausnahme 02. Eine lesende Stichprobe von 512 Registeradressen fand nur 0x1000–0x1007, 0x2000, 0x4000 und 0x8000.
+- Die Ursache ist nicht bewiesen, der zeitliche Zusammenhang mit den FC06-Messreihen aber eindeutig.
+
+### Reparatur über den Bootloader (21.12.2026) – erfolgreich
+Der Relais-Chip hat einen Bootloader mit dem Menüpunkt „Restore device default parameters“ (Waveshare: „Modbus Series BootLoader Description“). Platine „Rev 2.0“; ein Aufkleber „V03 QC“ war auf den Fotos nicht zu sehen.
+1. Modul stromlos, nichts an den Klemmen. Auf der Platine **GND und SWDIO** verbinden (die beiden Kontakte neben den Relais). **3V3 nicht berühren.**
+2. Strom ein, Brücke nach etwa 3 s entfernen. STA leuchtet dauerhaft = Bootloader aktiv.
+3. Netzwerkteil in der Weboberfläche auf 115200 8N1 stellen. Der Bootloader ist dann direkt über TCP-Port 4196 erreichbar; ein virtueller COM-Port ist nicht nötig.
+4. Zeichen `3` senden: Parameter lesen (Adresse 255, 9600). Zeichen `2`: Standardwerte wiederherstellen (Adresse 1, 115200). Zeichen `4`: normales Programm starten. **Nicht `1` senden** (Firmware-Download).
+
+Danach arbeitete das Modul wieder normal: Adresse 1, 115200 Baud, alle Steuermodi 0, alle Relais aus.
+
+### §10.3 / §10.4 Zustand nach PoE-Neustart (21.12.2026)
+Vorher: Relais 2 an, Steuermodus Kanal 2 = 2 (Umschalten).
+
+| | Nach dem Neustart |
+|---|---|
+| Relais 2 | **aus** |
+| Steuermodus Kanal 2 | **2, bleibt erhalten** |
+| Geräteadresse / Baudrate | 1 / 115200, bleiben erhalten |
+
+- Für Türöffner günstig: Nach einem Stromausfall blieb das Relais aus (ein Versuch).
+- Ein falscher Steuermodus übersteht dagegen einen Neustart. Die Start-Sicherung (SPEC §6.4) ist also nötig.
+
+### End-to-End-Test mit dem HA-Kern 2026.12.2 (21.12.2026) – bestanden
+`tests/e2e_hardware.py`, Kanal 1 Türöffner und Kanal 2 Impuls (je 0,5 s, gleiche Sperrgruppe, Pause 0,5 s):
+- Beide gleichzeitig ausgelöst: in 77 Abtastungen nie beide Relais an, beide haben geschaltet.
+- Kanal 2 an der Integration vorbei eingeschaltet: Watchdog-Ereignis nach 0,60 s, Relais aus, Reparaturhinweis vorhanden.
+- Steuermodus von Kanal 1 fremd auf Umschalten gesetzt: bei der nächsten Modus-Prüfung korrigiert, Reparaturhinweis vorhanden. Die Prüfung wurde im Test vorgezogen, im Betrieb läuft sie alle 30 s.
+- Endzustand: alle Relais aus, alle Steuermodi 0.
+
+### Folgen für die Integration
+Steuermodi werden nur noch sparsam geschrieben (DECISIONS D-024). Keine Messreihen mit vielen FC06-Befehlen mehr; `scripts/hw_test.py` sendet für die Zeitmessung nur noch 3.

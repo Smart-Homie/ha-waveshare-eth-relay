@@ -29,14 +29,16 @@ from .issues import (
     mode_drift_issue_id,
     watchdog_issue_id,
 )
+from .mode_writes import ModeWriteBudget
 from .model import ChannelConfig, Edge, EntryConfig
 from .protocol import ControlMode
 from .watchdog import PulseWatchdog
 
 _LOGGER = logging.getLogger(__name__)
 
-MODE_WRITE_ATTEMPTS: Final = 3
-MODE_RETRY_DELAY: Final = 0.3
+MODE_WRITE_ATTEMPTS: Final = 2
+MODE_READBACK_DELAY: Final = 1.2
+"""Wait after a lost answer; longer than the first client backoff step."""
 MODE_NAMES: Final = {0: "normal", 1: "linkage", 2: "toggle", 3: "edge"}
 
 
@@ -58,6 +60,7 @@ class SafetyMonitor:
         config: EntryConfig,
         watchdog: PulseWatchdog,
         interlock: Interlock,
+        mode_budget: ModeWriteBudget,
     ) -> None:
         """Initialise the monitor."""
         self._hass = hass
@@ -68,6 +71,7 @@ class SafetyMonitor:
         self._config = config
         self._watchdog = watchdog
         self._interlock = interlock
+        self._mode_budget = mode_budget
         self._trigger_tasks: set[asyncio.Task[None]] = set()
 
     @property
@@ -128,7 +132,7 @@ class SafetyMonitor:
                     MODE_NAMES.get(modes[channel.index], modes[channel.index]),
                     MODE_NAMES[target],
                 )
-                await self._set_mode_verified(channel, target)
+                await self._set_mode_verified(channel, target, MODE_WRITE_ATTEMPTS)
 
         # In linkage mode the module ignores "off"; check again now that
         # every pulse channel is in normal mode (DECISIONS D-019).
@@ -169,20 +173,45 @@ class SafetyMonitor:
             fixable=True,
         )
 
-    async def _set_mode_verified(self, channel: ChannelConfig, target: ControlMode) -> None:
-        for attempt in range(MODE_WRITE_ATTEMPTS):
+    async def _set_mode_verified(
+        self, channel: ChannelConfig, target: ControlMode, attempts: int
+    ) -> None:
+        """Write a control mode sparingly and confirm it by reading back.
+
+        The module stores the mode persistently and sometimes executes the
+        write without answering. So a lost answer is followed by a read, and
+        the mode is only written again if it is really wrong.
+        """
+        budget, index = self._mode_budget, channel.index
+        for _ in range(attempts):
+            if (reason := budget.refusal(index)) is not None:
+                raise StartupSafetyError(f"channel {channel.number}: {reason}")
+            await asyncio.sleep(budget.gap())
+            budget.written(index)
             try:
-                await self._client.set_control_mode(channel.index, target)
-                if (await self._client.read_control_modes())[channel.index] == target:
-                    return
+                await self._client.set_control_mode(index, target)
             except RelayCommunicationError as err:
-                _LOGGER.debug("Setting mode of channel %s failed: %s", channel.number, err)
-                if attempt == MODE_WRITE_ATTEMPTS - 1:
-                    raise
-            await asyncio.sleep(MODE_RETRY_DELAY)
+                _LOGGER.debug("No confirmation for mode of channel %s: %s", channel.number, err)
+                await asyncio.sleep(MODE_READBACK_DELAY)
+            try:
+                modes = await self._read_back_modes()
+            except RelayCommunicationError:
+                budget.failed(index)
+                raise
+            if modes[index] == target:
+                return
+        budget.failed(index)
         raise StartupSafetyError(
             f"control mode of channel {channel.number} could not be set to {MODE_NAMES[target]}"
         )
+
+    async def _read_back_modes(self) -> list[int]:
+        """Read the modes; a request right after a write may get lost once."""
+        try:
+            return await self._client.read_control_modes()
+        except RelayCommunicationError:
+            await asyncio.sleep(MODE_READBACK_DELAY)
+            return await self._client.read_control_modes()
 
     def _check_disabled(
         self, coils: list[bool] | tuple[bool, ...], modes: list[int] | tuple[int, ...]
@@ -294,23 +323,30 @@ class SafetyMonitor:
                 self._interlock.release_switch(index)
 
     async def _enforce_modes(self, modes: tuple[int, ...]) -> None:
+        failed = False
         for channel in self._config.channels:
             target = channel.target_mode
             if target is None or modes[channel.index] == target:
                 continue
             found = modes[channel.index]
             _LOGGER.warning(
-                "Control mode of channel %s (%s) drifted to %s; setting %s",
+                "Control mode of channel %s (%s) is %s instead of %s",
                 channel.number,
                 channel.name,
                 MODE_NAMES.get(found, found),
                 MODE_NAMES[target],
             )
-            try:
-                await self._set_mode_verified(channel, target)
-            except (RelayCommunicationError, StartupSafetyError) as err:
-                self._coordinator.record_error(err)
-                self._coordinator.invalidate_modes()  # retry with the next poll
+            # One attempt only: the watchdog must not wait. The next 30 s check
+            # tries again after the cool-down (DECISIONS D-024).
+            if not failed:
+                try:
+                    await self._set_mode_verified(channel, target, 1)
+                except (RelayCommunicationError, StartupSafetyError) as err:
+                    failed = True
+                    _LOGGER.warning(
+                        "Control mode of channel %s not corrected: %s", channel.number, err
+                    )
+                    self._coordinator.record_error(err)
             create_issue(
                 self._hass,
                 mode_drift_issue_id(self._entry_id, channel.number),

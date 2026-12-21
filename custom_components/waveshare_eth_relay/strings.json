@@ -305,8 +305,8 @@
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Control mode of channel {channel} ({name}) was corrected",
-            "description": "The module reported control mode {found}; configured is {expected}. It was set back. Possible causes: another client or a module reset. Confirm to dismiss."
+            "title": "Control mode of channel {channel} ({name}) was changed",
+            "description": "The module reported control mode {found}; configured is {expected}. The integration sets it back. If that fails, it tries again later, at most 10 times in 24 hours to protect the module's memory. Possible causes: another client or a module reset. Confirm to dismiss."
           }
         }
       }

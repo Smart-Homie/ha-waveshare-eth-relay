@@ -24,7 +24,7 @@ Die Integration steuert die 8 Relais und liest die 8 Eingänge des Moduls über 
 - **Sperrgruppen (1–4):** Kanäle einer Gruppe sind nie gleichzeitig an; nach einem Impuls wartet die Gruppe die eingestellte Pause ab. Jeder Impuls-Kanal ist zusätzlich für seine eigene Impulsdauer gesperrt – ein laufender Impuls wird nie verlängert oder neu gestartet. Wartezeit höchstens 10 s, danach Fehlermeldung.
 - **Überwachung (Watchdog):** Ist ein Impuls-/Türöffner-Kanal an, ohne dass gerade ein Impuls der Integration läuft (Dauer + Abfrageintervall + 1 s), wird er sofort abgeschaltet. Es entstehen ein Reparaturhinweis und das Ereignis `waveshare_eth_relay_watchdog` (`entry_id`, `channel`, `name`, `on_duration`), auf das Automationen reagieren können.
 - **Start-Sicherung:** Beim Start und nach jeder Optionsänderung werden eingeschaltete Impuls-Kanäle abgeschaltet und die Steuermodi des Moduls gesetzt und zurückgelesen, bevor Entitäten bedienbar sind. Gelingt das nicht, bleibt die Integration nicht verfügbar und versucht es erneut.
-- **Steuermodi:** Alle 30 s werden die Steuermodi geprüft und Abweichungen korrigiert (Reparaturhinweis). Deaktivierte Kanäle werden nie angefasst, Auffälligkeiten nur gemeldet.
+- **Steuermodi:** Alle 30 s werden die Steuermodi geprüft und Abweichungen korrigiert (Reparaturhinweis). Das Modul speichert sie dauerhaft; zum Schutz seines Speichers schreibt die Integration höchstens 10-mal je Kanal in 24 Stunden. Deaktivierte Kanäle werden nie angefasst, Auffälligkeiten nur gemeldet.
 
 ### Installation
 1. HACS → Integrationen → ⋮ → Benutzerdefinierte Repositories → `https://github.com/Smart-Homie/ha-waveshare-eth-relay`, Kategorie *Integration*.
@@ -74,7 +74,11 @@ Gemessen an Firmware V1.00 (Details: [`docs/hardware-notes.md`](docs/hardware-no
 - Antwortzeit ≈ 8 ms je Anfrage, ein Abfragezyklus < 20 ms; 2 s Timeout und 1 s Intervall passen gut.
 - Eine dauerhafte TCP-Verbindung bleibt stabil (10 min ohne Fehler).
 - Zwei gleichzeitige Clients funktionieren **nicht** zuverlässig (siehe oben).
-- Weitere Ergebnisse (Verhalten bei „Aus“ während eines Impulses, Zustand nach PoE-Neustart, Impulsgenauigkeit, Echo) folgen vor Version 1.0.
+- „Aus“ während eines Impulses schaltet das Relais sofort ab; es geht nicht wieder an.
+- Nach einem PoE-Neustart war ein vorher eingeschaltetes Relais **aus**. Der Steuermodus bleibt dagegen gespeichert.
+- Impulsdauer auf etwa 5 ms genau. Bei 0,1 s kann der Impuls deutlich kürzer sein; für Türöffner mindestens 0,5 s einstellen.
+- FC05 und FC06 werden mit exaktem Echo beantwortet; beim Schreiben des Steuermodus (FC06) fehlten etwa 13 % der Antworten.
+- **Steuermodi nicht in schneller Folge schreiben** (auch nicht mit anderer Software): Nach einigen hundert Schreibvorgängen verlor das Testmodul Adresse und Baudrate und musste über den Bootloader wiederhergestellt werden. Anleitung in den Hardware-Notizen.
 
 ### Herkunft und Lizenz
 Abgeleitet von [InnovoDeveloper/innovo-ha-waveshare-modbus](https://github.com/InnovoDeveloper/innovo-ha-waveshare-modbus) (MIT), weitgehend neu geschrieben. Lizenz: MIT, siehe [LICENSE](LICENSE). Die verbindliche Spezifikation liegt unter [`docs/SPEC.md`](docs/SPEC.md), Auslegungsentscheidungen unter [`docs/DECISIONS.md`](docs/DECISIONS.md).
@@ -99,7 +103,7 @@ The integration controls the 8 relays and reads the 8 inputs of the module via M
 - **Interlock groups (1–4):** channels of one group are never on at the same time; after a pulse the group waits for the configured pause. Every pulse channel is also locked for its own pulse duration – a running pulse is never extended or restarted. Callers wait at most 10 s, then get an error.
 - **Watchdog:** if a pulse/door opener channel is on while no pulse of the integration is running (duration + polling interval + 1 s), it is switched off immediately. A repair issue and the event `waveshare_eth_relay_watchdog` (`entry_id`, `channel`, `name`, `on_duration`) are created for automations.
 - **Start-up safety:** at start and after every options change, pulse channels that are on are switched off and the module's control modes are set and read back before any entity can be used. If that fails, the integration stays unavailable and retries.
-- **Control modes:** every 30 s the control modes are checked and deviations corrected (repair issue). Disabled channels are never touched, anomalies are only reported.
+- **Control modes:** every 30 s the control modes are checked and deviations corrected (repair issue). The module stores them permanently; to protect its memory the integration writes at most 10 times per channel in 24 hours. Disabled channels are never touched, anomalies are only reported.
 
 ### Installation
 1. HACS → Integrations → ⋮ → Custom repositories → `https://github.com/Smart-Homie/ha-waveshare-eth-relay`, category *Integration*.
@@ -149,7 +153,11 @@ Measured with firmware V1.00 (details, in German: [`docs/hardware-notes.md`](doc
 - Response time ≈ 8 ms per request, one poll cycle < 20 ms; the 2 s timeout and 1 s interval fit well.
 - A persistent TCP connection is stable (10 min without errors).
 - Two simultaneous clients do **not** work reliably (see above).
-- Further results ("off" during a pulse, state after PoE restart, pulse accuracy, echo) follow before version 1.0.
+- "Off" during a pulse switches the relay off immediately; it does not come back on.
+- After a PoE restart a relay that had been on was **off**. The control mode, however, is stored and survives.
+- Pulse duration is accurate to about 5 ms. A 0.1 s pulse can be much shorter; use at least 0.5 s for door openers.
+- FC05 and FC06 are answered with an exact echo; when writing the control mode (FC06) about 13 % of the answers were missing.
+- **Do not write control modes in quick succession** (with other software either): after several hundred writes the test module lost its address and baud rate and had to be restored through its bootloader. Instructions (German) are in the hardware notes.
 
 ### Origin and licence
 Derived from [InnovoDeveloper/innovo-ha-waveshare-modbus](https://github.com/InnovoDeveloper/innovo-ha-waveshare-modbus) (MIT), largely rewritten. Licence: MIT, see [LICENSE](LICENSE). The binding specification is in [`docs/SPEC.md`](docs/SPEC.md) (German), interpretation decisions in [`docs/DECISIONS.md`](docs/DECISIONS.md).

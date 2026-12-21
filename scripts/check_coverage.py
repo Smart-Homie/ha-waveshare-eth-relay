@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 PACKAGE = "custom_components/waveshare_eth_relay/"
-STRICT_MODULES = ["protocol.py", "guard.py", "interlock.py", "watchdog.py"]
+STRICT_MODULES = ["protocol.py", "guard.py", "interlock.py", "watchdog.py", "mode_writes.py"]
 STRICT_MIN = 95.0
 TOTAL_MIN = 85.0
 

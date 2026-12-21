@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any
 from unittest.mock import patch
 
@@ -14,7 +15,10 @@ from homeassistant.helpers import issue_registry as ir
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 
+from custom_components.waveshare_eth_relay import MODE_BUDGETS
+from custom_components.waveshare_eth_relay.client import RelayClient
 from custom_components.waveshare_eth_relay.const import DOMAIN, EVENT_WATCHDOG
+from custom_components.waveshare_eth_relay.protocol import ControlMode
 from custom_components.waveshare_eth_relay.repairs import async_create_fix_flow
 
 from .conftest import build_options, setup_entry
@@ -25,6 +29,10 @@ CONTROLLER = "custom_components.waveshare_eth_relay.controller"
 
 def _issue(hass: HomeAssistant, issue_id: str) -> ir.IssueEntry | None:
     return ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+
+
+def _mode_writes(sim: SimulatedRelay) -> int:
+    return len([w for w in sim.writes if w.function == 0x06])
 
 
 async def _poll(hass: HomeAssistant, entry: MockConfigEntry, *, modes: bool = False) -> None:
@@ -110,10 +118,37 @@ async def test_startup_fails_if_mode_cannot_be_set(
 ) -> None:
     sim.modes[0] = 2
     sim.mode_locked.add(0)
-    with patch("custom_components.waveshare_eth_relay.safety.MODE_RETRY_DELAY", 0):
-        entry = await setup_entry(hass, sim, build_options(channels={1: {"usage": "pulse"}}))
+    entry = await setup_entry(hass, sim, build_options(channels={1: {"usage": "pulse"}}))
     assert entry.state is ConfigEntryState.SETUP_RETRY
-    assert len([w for w in sim.writes if w.function == 0x06]) == 3
+    assert _mode_writes(sim) == 2
+
+    # Setup retries within the cool-down must not write again (D-024).
+    await hass.config_entries.async_reload(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+    assert _mode_writes(sim) == 2
+
+
+@pytest.mark.parametrize("function", [0x06, 0x03])
+async def test_startup_lost_answer_is_read_back_not_rewritten(
+    hass: HomeAssistant, sim: SimulatedRelay, function: int
+) -> None:
+    """The module executes the write, but the answer or the next read is lost."""
+    sim.modes[0] = 2
+    options = build_options(channels={1: {"usage": "pulse"}})
+    write = RelayClient.set_control_mode
+
+    async def lossy(client: RelayClient, channel: int, mode: ControlMode) -> None:
+        sim.add_fault("drop", function=function)
+        await write(client, channel, mode)
+
+    with (
+        patch.object(RelayClient, "set_control_mode", lossy),
+        patch("custom_components.waveshare_eth_relay.client.REQUEST_TIMEOUT", 0.2),
+    ):
+        entry = await setup_entry(hass, sim, options)
+    assert entry.state is ConfigEntryState.LOADED
+    assert sim.modes[0] == 0
+    assert _mode_writes(sim) == 1
 
 
 async def test_startup_fails_on_communication_error(
@@ -269,18 +304,38 @@ async def test_mode_drift_on_switch_is_warning(hass: HomeAssistant, sim: Simulat
     assert issue.severity is ir.IssueSeverity.WARNING
 
 
-async def test_mode_drift_correction_failure_retries(
+async def test_mode_drift_correction_failure_waits_for_cooldown(
     hass: HomeAssistant, door: MockConfigEntry, sim: SimulatedRelay
 ) -> None:
-    sim.modes[1] = 3
-    sim.mode_locked.add(1)
-    with patch("custom_components.waveshare_eth_relay.safety.MODE_RETRY_DELAY", 0):
+    before = _mode_writes(sim)
+    sim.modes[0] = sim.modes[1] = 3
+    sim.mode_locked.add(0)
+    await _poll(hass, door, modes=True)
+    # one attempt, and the other channel is left for the next check
+    assert _mode_writes(sim) == before + 1
+    assert _issue(hass, f"mode_drift_{door.entry_id}_1") is not None
+    assert _issue(hass, f"mode_drift_{door.entry_id}_2") is not None
+
+    sim.mode_locked.clear()
+    for _ in range(5):
         await _poll(hass, door, modes=True)
-        assert sim.modes[1] == 3
-        assert _issue(hass, f"mode_drift_{door.entry_id}_2") is not None
-        sim.mode_locked.clear()
-        await _poll(hass, door)  # modes invalidated -> read again immediately
-    assert sim.modes[1] == 0
+    assert _mode_writes(sim) == before + 1  # still cooling down
+
+    (budget,) = hass.data[MODE_BUDGETS].values()
+    with patch.object(budget, "_clock", lambda: time.monotonic() + 61):
+        await _poll(hass, door, modes=True)
+    assert sim.modes[:2] == [0, 0]
+
+
+async def test_mode_drift_by_foreign_client_is_limited(
+    hass: HomeAssistant, door: MockConfigEntry, sim: SimulatedRelay
+) -> None:
+    """A client that keeps changing the mode cannot wear out the module."""
+    before = _mode_writes(sim)
+    for _ in range(15):
+        sim.modes[0] = 2
+        await _poll(hass, door, modes=True)
+    assert _mode_writes(sim) - before <= 10
 
 
 # ---------------------------------------------------------------- interlock

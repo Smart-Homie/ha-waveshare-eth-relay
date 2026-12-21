@@ -16,6 +16,7 @@ PURE_MODULES = {
     "guard.py": set(),
     "interlock.py": {"asyncio"},
     "watchdog.py": {"time"},
+    "mode_writes.py": {"time"},
 }
 
 

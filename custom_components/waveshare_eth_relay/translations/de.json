@@ -305,8 +305,8 @@
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Steuermodus von Kanal {channel} ({name}) wurde korrigiert",
-            "description": "Das Modul meldete Steuermodus {found}, konfiguriert ist {expected}. Er wurde zurückgesetzt. Mögliche Ursachen: ein anderer Client oder ein Neustart des Moduls. Zum Schließen bestätigen."
+            "title": "Steuermodus von Kanal {channel} ({name}) wurde verändert",
+            "description": "Das Modul meldete Steuermodus {found}, konfiguriert ist {expected}. Die Integration setzt ihn zurück. Gelingt das nicht, versucht sie es später erneut, zum Schutz des Modulspeichers höchstens 10-mal in 24 Stunden. Mögliche Ursachen: ein anderer Client oder ein Neustart des Moduls. Zum Schließen bestätigen."
           }
         }
       }

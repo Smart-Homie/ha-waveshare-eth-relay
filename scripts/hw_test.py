@@ -302,7 +302,7 @@ async def test_write_response_times(host: str, port: int) -> Report:
         # only a few, spaced writes.
         for name, call, count, gap in (
             ("fc05_off", lambda: client.force_off(0), 50, 0.0),
-            ("fc06_normal", lambda: client.set_control_mode(0, ControlMode.NORMAL), 10, 0.5),
+            ("fc06_normal", lambda: client.set_control_mode(0, ControlMode.NORMAL), 3, 1.0),
         ):
             times = []
             for _ in range(count):
